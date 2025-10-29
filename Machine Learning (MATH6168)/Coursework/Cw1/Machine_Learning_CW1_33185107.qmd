@@ -1,0 +1,365 @@
+---
+title: "MATH6168 Coursework 1 - Student ID: 33185107"
+execute:
+  echo: true
+  warning: false
+  message: false
+  fig-width: 10
+  fig-height: 10
+---
+
+We start by loading required packages (you may need/want to add more) and the data set.
+
+```{r}
+#| label: packages_data
+#| message: false
+
+#Loading packages
+library(ISLR2)
+library(tidyverse)
+library(tidymodels)
+library(GGally)
+library(recipes)
+library(glmnet)
+library(yardstick)
+
+data(Auto, package = "ISLR2")
+auto <- tibble(Auto)
+```
+
+
+## Question 1 (data splitting)
+
+### a.
+
+@fig-eda shows that:
+Mpg has a strong negative correlations with displacement (-0.805), horsepower (-0.778), and weight (-0.832). 
+This suggests that as engine size, power, or weight increase, fuel efficiency decreases.
+Mpg has a moderate positive correlation with year (0.581), indicating that newer cars tend to have better mileage.
+
+
+Displacement, horsepower, and weight are all strongly positively correlated with each other: 
+-displacement and weight: 0.933.
+-displacement and horsepower: 0.897.
+-horsepower and weight: 0.865.
+These variables show clear upward trends in the scatter plots, suggesting larger engines tend to be heavier and more powerful.
+
+
+Horsepower is moderately/strongly negatively correlated with acceleration (-0.689), which somewhat suggests more powerful engines take less time to accelerate.
+
+Cylinders and origin also show group differences. 
+For example, cars with fewer cylinders tend to have higher mpg, and origin 3 (Japanese) shows higher mpg than other origins.
+
+ 
+```{r}
+#| label: fig-eda
+#| fig-cap: EDA for the `auto` data.
+
+#///////////////////////////////////////////////////////////////////////////////
+#Loading dataset.
+data(Auto, package = "ISLR2")
+auto <- tibble(Auto)
+glimpse(auto) #Origin and cylinders to be converted to factors.
+
+#Converting Origin and cylinders to factors for EDA.
+auto$origin <- as.factor(auto$origin)
+auto$cylinders <- as.factor((auto$cylinders))
+is.factor(auto$origin)
+is.factor(auto$cylinders)
+
+#///////////////////////////////Question 1//////////////////////////////////////
+###a.
+auto |>
+  drop_na() |>
+  ggpairs(columns = 1:8)
+
+#back to numeric status
+#auto$origin <- as.numeric(as.character(auto$origin))
+#auto$cylinders <- as.numeric(as.character(auto$cylinders))
+#is.factor(auto$origin)
+#is.factor(auto$cylinders)
+```
+ 
+### b. 
+ 
+ Below, we set the RNG seed to my student number (33185107) and do a 70/30 train-test split.
+ 
+```{r}
+#| label: test_train_split
+
+###b.
+set.seed(33185107)
+
+#Specifying the training and testing split.
+auto_full <- auto |>
+  drop_na()
+auto_split <- auto_full |>
+  initial_split(prop = 0.7)
+auto_train <- training(auto_split)
+auto_test <- testing(auto_split)
+dim(auto_train)
+
+```
+ 
+### c. 
+
+Cross-validation is done with k=10 folds with 5 repeats.
+```{r}
+###c.
+#Defining the v=10, repeats=5 cross-validation partition.
+auto_folds <- vfold_cv(auto_train, v=10, repeats=5)
+auto_folds
+
+```
+
+## Question 2 (regressions)
+
+### a.
+
+```{r}
+#///////////////////////////////Question 2//////////////////////////////////////
+###a.
+#Specifying the recipe--to fit shrinkage regression with a response variable of mpg.
+library(recipes)
+auto_recipe <- recipe(mpg ~ ., data = auto_train) |>
+  update_role(name, new_role = "ID") |>
+  step_dummy(all_nominal_predictors()) |>  
+  step_normalize(all_numeric_predictors())
+summary(auto_recipe)
+```
+### b.
+
+Model tuning was done via a tuning grid. The best penalty and mixture values were selected via the highest RMSE score.
+
+The tuning values were: penalty = 0.0263665089873036 and mixture = 0.0526315789473684.
+
+All features are included in the final model, no coefficients were shrunk to zero.
+```{r}
+###b.
+#Specifying the engine to be used.
+library(glmnet)
+lm_mod <- linear_reg( penalty=tune(), mixture=tune()) |>
+  set_engine("glmnet") |>
+  set_mode("regression")
+
+#Setting up auto dataset workflow.
+auto_workflow <- workflow() |>
+  add_recipe(auto_recipe) |>
+  add_model(lm_mod)
+
+#Tuning grid for penalty and mixture.
+auto_tune <- auto_workflow |>
+  tune_grid(auto_folds, 
+            grid = grid_regular(
+              penalty(c(-6,0)), 
+              mixture(c(0,1)), 
+              levels=20)
+            )
+#Plot the tuning results. Show the best 20 models. Extract the best penalty and mixture.
+autoplot(auto_tune,) + 
+  ggtitle("Elastic Net Model Performance Across Regularisation and Lasso Proportions")
+show_best(auto_tune, metric = "rmse", n=20)
+best_params <- select_best(auto_tune, metric = "rmse") #Select best penalty and mixture for the model.
+
+#Finalising the workflow for the auto data set.
+final_auto_wflow <- auto_workflow |>
+  finalize_workflow(best_params)
+final_auto_wflow
+
+#Fitting the final model.
+auto_fit <- final_auto_wflow |>
+  fit(auto_train)
+
+#Extracting the coefficients of the fitted model.
+tidy(auto_fit)
+```
+### c.
+On the test set, the model achieved an RMSE of 3.19, MAE of 2.42, and Rsq of 85.7%. On the training set, RMSE was 3.02, MAE was 2.21, and Rsq was 84.3%. Surprisingly, the test rsq is higher than the training rsq, albeit it is uncommon for the test Rsq to exceed the training Rsq, this may be due to variability in the random data split or the test set being particularly representative.
+
+Overall, model performance is strong and consistent in both the training and testing sets, indicating good generalisation. The predicted vs actual mpg for the test partition does show some mild overfitting on the extremes but this may be due to the non-linearity in mpg and the predictors.
+
+The vehicle predicted to have the highest mpg was the Honda Civic (auto), with a predicted mpg of 35.6 and an actual mpg of 32.
+```{r}
+
+###c.
+library(yardstick)
+
+#Testing predictions
+auto_test_pred <- auto_fit |> 
+  augment(auto_test)
+auto_test_pred |>
+  metrics(truth = mpg, estimate = .pred)
+#(Estimates) RMSE=3.19, Rsq=0.857, MAE=2.42
+
+#Training predictions
+auto_train_pred <- auto_fit |> 
+  augment(auto_train)
+auto_train_pred |>
+  metrics(truth = mpg, estimate = .pred)
+#(Estimates) RMSE=3.02, Rsq=0.843, MAE=2.21
+
+#Plot of predicted vs actual for the test set.
+ggplot(auto_test_pred, aes(x = mpg, y = .pred)) +
+  geom_point() +
+  geom_abline(slope = 1, intercept = 0, color = "blue", linetype = "dashed") +
+  labs(
+    title = "Predicted vs Actual Mpg (Test Set)",
+    x = "Actual MPG",
+    y = "Predicted MPG"
+  )
+
+#Finding the vehicles with highest mpg in test set.
+auto_test_pred |>
+  arrange(desc(.pred)) |>
+  slice(1) |>
+  select(name, mpg, .pred)
+#Honda Civic (auto) | actual=32 | predicted=35.6
+```
+ 
+
+## Question 3 (classification)
+
+### a.
+
+Cross-validation is done with k=10 folds, 5 repeats and stratified on the new usa variable.
+```{r}
+
+#///////////////////////////////Question 3//////////////////////////////////////
+###a.
+#New binary variable name usa. if usa then 1 else 0. 
+auto$usa <- ifelse(auto$origin == 1, 1, 0)
+#Making the response a factor for prediction.
+auto$usa <- as.factor(auto$usa)
+is.factor(auto$usa)
+
+#Setting seed for reproducibility.
+set.seed(33185107)
+
+#Specifying the training and testing split with stratification for usa variable.
+auto_usa_full <- auto |>
+  drop_na()
+auto_usa_split <- auto_usa_full |>
+  initial_split(prop = 0.7, strata = usa)
+auto_usa_train <- training(auto_usa_split)
+auto_usa_test <- testing(auto_usa_split)
+dim(auto_usa_train)
+
+#Defining the v=10, repeats=5 cross-validation partition with stratification for usa variable.
+auto_usa_folds <- vfold_cv(auto_usa_train, v=10, repeats=5, strata = usa)
+auto_usa_folds
+
+```
+ 
+### b.
+
+Model tuning was done via a tuning grid. The best penalty and mixture values were selected via the highest accuracy score.
+
+The tuning values were: penalty = 0.000001 and mixture = 0.158.
+
+All features are included in the final model, no coefficients were shrunk to zero.
+```{r}
+
+###b.
+#Specifying the recipe--to fit regularised logistic regression with a response variable of usa.
+library(recipes)
+auto_usa_recipe <- recipe(usa ~ ., data = auto_usa_train) |>
+  update_role(name, origin, new_role = "ID") |>
+  step_dummy(all_nominal_predictors()) |>  
+  step_normalize(all_numeric_predictors())
+summary(auto_usa_recipe)
+
+
+#Specifying the engine to be used.
+library(glmnet)
+logistic_mod <- logistic_reg( penalty=tune(), mixture=tune()) |>
+  set_engine("glmnet") |>
+  set_mode("classification")
+
+#Setting up auto usa dataset workflow.
+auto_usa_workflow <- workflow() |>
+  add_recipe(auto_usa_recipe) |>
+  add_model(logistic_mod)
+
+#Tuning grid for penalty and mixture.
+auto_usa_tune <- auto_usa_workflow |>
+  tune_grid(auto_usa_folds, 
+            grid = grid_regular(
+              penalty(c(-6,0)), 
+              mixture(c(0,1)), 
+              levels=20)
+  )
+
+#Plot the tuning results. Show the best 20 models. Extract the best penalty and mixture based on accuracy.
+autoplot(auto_usa_tune) +
+  ggtitle("Elastic Net Model Performance Across Regularisation and Lasso Proportions")
+show_best(auto_usa_tune, metric = "accuracy", n=20)
+best_params <- select_best(auto_usa_tune, metric = "accuracy") #Select best penalty and mixture for the model.
+
+#Finalising the workflow for the auto data set.
+final_auto_usa_wflow <- auto_usa_workflow |>
+  finalize_workflow(best_params)
+final_auto_usa_wflow
+
+#Fitting the final model.
+auto_usa_fit <- final_auto_usa_wflow |>
+  fit(auto_usa_train)
+
+#Extracting the coefficients of the fitted model.
+tidy(auto_usa_fit)
+
+```
+
+### c.
+The accuracy (85.7%) and Kappa (70.3%) scores indicate strong agreement between predicted and actual classes. The ROC AUC score of 0.938 and the shape of the ROC curve show the model is highly capable of distinguishing between usa and non-usa vehicles. The confusion table/mosaic plot show that most predictions are accurate with a sensitivity recall for usa vehicles of 0.867, whereas specificity recall for non-usa vehicles is 0.851, indicating balanced performance. The precision-recall curve shows that the model maintains a high precision and recall but some overlap between classes remains. 
+
+A total of 17 vehicles were missclassified by the model. Upon further investigation, all missclassified vehicles had 4 cylinders, which is more commonly associated with non-usa vehicles. However, the majority of the missclassified cases were actually usa vehicles. This suggests that the model struggles when usa vehicles share characteristics, such as high fuel efficiency (mpg) and smaller engine size (displacement), these are typically associated with non-usa models. The overlap in feature space for these 4 cylinder usa vehicles likely contributed to the missclassification.
+
+Overall, the model performs very well with strong classification performance, albeit with some challenges at the boundaries between classes.
+
+
+
+```{r}
+
+###c.
+library(yardstick)
+#Testing predictions
+auto_usa_test_pred <- auto_usa_fit |> 
+  augment(auto_usa_test)
+auto_usa_test_pred |>
+  metrics(truth = usa, estimate = .pred_class)
+#(Estimates) accuracy=0.857, kap=0.703.
+
+#########Peformance Metrics.
+#Conf matrix + mosaic style graph.
+usa_conf_mat <- conf_mat(auto_usa_test_pred, truth = usa, estimate = .pred_class)
+usa_conf_mat
+autoplot(usa_conf_mat) +
+  ggtitle("Mosaic Plot of Confusion Matrix")
+
+#Full classification report.
+summary(conf_mat(auto_usa_test_pred, truth = usa, estimate = .pred_class))
+
+#ROC curve.
+auto_usa_test_pred |>
+  roc_curve(truth = usa, .pred_0) |>
+  autoplot() +
+  ggtitle("ROC Curve (Test Set)")
+
+#Area under the ROC.
+auto_usa_test_pred |>
+  roc_auc(truth = usa, .pred_0)
+
+#Precision-recall curve.
+auto_usa_test_pred |>
+  pr_curve(truth = usa, .pred_0) |>
+  autoplot() +
+  ggtitle("Precision-Recall Curve (Test Set)")
+
+#Missclassifed observations.
+auto_usa_test_pred |>
+  filter(.pred_class != usa) |>
+  select(name, usa, .pred_class, .pred_1, everything())
+
+
+```
+ 

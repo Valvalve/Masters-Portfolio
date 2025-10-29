@@ -1,0 +1,206 @@
+---
+title: "MATH6169: Coursework Answer Sheet"
+output:
+  html_document:
+    df_print: paged
+  pdf_document: default
+---
+
+```{r setup, include = FALSE, purl = FALSE}
+knitr::opts_chunk$set(echo = TRUE, fig.align='center')
+```
+
+
+# Part A
+
+## Question 1: Covariance pattern modelling for lung function
+
+### (a)
+
+
+```{r partA_Q1a}
+
+```
+
+### (b)
+
+
+### (c)
+
+
+```{r partA_Q1c}
+
+```
+
+### (d)
+
+
+```{r partA_Q1d}
+
+```
+
+
+### (e)
+
+
+```{r partA_Q1e}
+
+```
+
+
+### (f)
+
+
+
+## Question 2: A binomial generalised linear mixed model
+
+
+### (a)
+
+
+
+### (b)
+
+
+```{r partA_Q2b}
+
+```
+
+### (c)
+
+
+```{r partA_Q2c}
+
+```
+
+### (d)
+
+
+```{r partA_Q2d}
+
+```
+
+
+### (e)
+
+
+```{r partA_Q2e}
+
+```
+
+
+## Question 3: Mixture models for phone calls data
+
+
+### (a)
+
+
+```{r partA_Q3a}
+
+```
+
+
+### (b)
+
+
+```{r partA_Q3b}
+
+```
+
+### (c)
+
+
+```{r partA_Q3c}
+
+```
+
+
+# Part B
+
+## Question 1: Regression splines and natural cubic splines
+
+### (a)
+
+
+```{r partB_Q1a}
+
+```
+
+### (b)
+
+
+### (c)
+
+
+```{r partB_Q1c}
+
+```
+
+### (d)
+
+
+```{r partB_Q1d}
+
+```
+
+
+### (e)
+
+
+
+
+
+### (f)
+
+
+```{r partB_Q1f}
+
+```
+
+
+### (g)
+
+
+```{r partB_Q1g}
+
+```
+
+
+## Question 2: Smoothing splines
+
+### (a)
+
+```{r partB_Q2a}
+
+```
+
+
+### (b)
+
+
+
+
+### (c)
+
+
+```{r partB_Q2c}
+
+```
+
+### (d)
+
+
+```{r partB_Q2d}
+
+```
+
+
+## Question 3: $k$-nearest-neighbours regression
+
+
+```{r partB_Q3}
+
+```
+
+
+

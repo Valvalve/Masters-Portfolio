@@ -1,0 +1,22 @@
+-Extracted all the time series with there dates onto a new file for easier data manipulation in python.
+-Formatted the dates to be all the same form + got rid of unajusted total provisonal text in the last date entry.
+
+-Series 1: As its the global mean surface temp anomaly, we want to use post industrialisation for forecating, maybe last 60 years.
+-Series 2: Soviet union collapse in 1991, Fracking boom 2007 US Shale boom. Use data from 2007 onwards for forcasting.
+-Series 3: Decrease in fossil fuels reliance--going more green. During covid period drop in energy consumption hence lower usage
+of fossil fuels. Use post covid series for forcasting?
+-Series 4: During covid period airports closed hence massive dip. Use post covid for forecast.
+
+NOTE: All series have trend. Some have seasonality.
+
+-Checking seasonality (Yearly for all series) Via Decomposition
+-Series 1: Additive
+-Series 2: additive
+-Series 3: multiplicative maybe additive
+-Series 4: multiplicative
+
+Exponential Smoothing method to be used.
+-Series 1: 
+-Series 2:
+-Series 3:
+-Series 4:

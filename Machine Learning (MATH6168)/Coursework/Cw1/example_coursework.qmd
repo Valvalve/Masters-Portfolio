@@ -1,0 +1,59 @@
+---
+title: "MATH6168 Coursework 1 - example quarto file"
+---
+
+We start by loading required packages (you may need/want to add more) and the data set.
+
+```{r}
+#| label: packages_data
+#| message: false
+
+library(tidymodels)
+library(tidyverse)
+
+data(Auto, package = "ISLR2")
+auto <- tibble(Auto)
+```
+
+
+## Question 1 (data splitting)
+
+ a. @fig-eda shows ...
+ 
+```{r}
+#| label: fig-eda
+#| fig-cap: EDA for the `auto` data.
+
+# you could add some code here ...
+```
+ 
+ b. Below, we set the RNG seed to my student number and ...
+ 
+```{r}
+#| label: test_train_split
+
+# replace 123456 with *your* student number
+set.seed(123456)
+# perform the test-train split
+```
+ 
+ c. Your answer here ...
+
+
+## Question 2 (regressions)
+
+ a. Your answer here ...
+ 
+ b. Your answer here ...
+
+ c. Your answer here ...
+ 
+
+## Question 3 (classification)
+
+ a. Your answer here ...
+ 
+ b. Your answer here ...
+
+ c. Your answer here ...
+ 

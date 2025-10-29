@@ -1,0 +1,213 @@
+---
+title: "MATH6168 Coursework 2 - Student ID 33185107"
+---
+## Question 1
+
+ i. By inspection of table 1, the Adelie class is fitted as the baseline class for the multinomial logistic regression model.
+ 
+ 
+ ii. 
+ 
+$$
+\begin{aligned}
+\log\left( \frac{p(\text{Gentoo})}{p(\text{Chinstrap})} \right) 
+&= \log\left( \frac{p(\text{Gentoo})}{p(\text{Adelie})} \right) - \log\left( \frac{p(\text{Chinstrap})}{p(\text{Adelie})} \right) \\[1.5ex]
+&= (-82.94 + 2.01 \cdot \text{bill\_length\_mm} - 7.53 \cdot \text{sexmale}) \\[1.5ex]
+&\quad - (-94.06 + 2.24 \cdot \text{bill\_length\_mm} - 8.54 \cdot \text{sexmale}) \\[1.5ex]
+&= 11.12 - 0.23 \cdot \text{bill\_length\_mm} + 1.01 \cdot \text{sexmale}
+\end{aligned}
+$$
+
+Hence, the model for the odds that a penguin is Gentoo rather than Chinstrap is:
+
+$$
+\frac{p(\text{Gentoo})}{p(\text{Chinstrap})} = \exp\left(11.12 - 0.23 \cdot \text{bill\_length\_mm} + 1.01 \cdot \text{sexmale} \right)
+$$
+
+as required.
+
+
+
+
+ 
+ 
+ iii. The coefficient for sexmale in terms of the odds that a penguin is a Chinstrap versus the baseline species is $-8.54$. This is in log-odds world. Thus, to interpret it in terms of the odds, we exponentiate:
+
+$$
+\exp(-8.54) = 0.0002 \; \text{(4 d.p.)}
+$$
+
+
+Hence, while holding bill length constant, the odds that a male penguin is a Chinstrap compared to the baseline species, Adelie are approximately $0.0002$ times the odds for a female penguin.
+
+This indicates that male penguins are much less likely to be classified as Chinstrap than female penguins, relative to Adelie.
+
+iv.
+
+```{r, warning=FALSE,  message=FALSE}
+#Loading the penguin test data.
+dpenguin <- read.csv("penguin_test.csv", header = T)
+
+#Chinstrap parameter estimates.
+chin_int <- -94.06
+chin_bill <- 2.24
+chin_sexmale <- -8.54
+
+#Gentoo parameter estimates.
+gen_int <- -82.94
+gen_bill <- 2.01
+gen_sexmale <- -7.53
+
+#Binary variable for sex.
+dpenguin$sexmale <- ifelse(dpenguin$sex == "male", 1, 0)
+
+#logodds for chinstrap and gentoo.
+dpenguin$log_chin <- chin_int + chin_bill * dpenguin$bill_length_mm + chin_sexmale * dpenguin$sexmale
+dpenguin$log_gen <- gen_int + gen_bill * dpenguin$bill_length_mm + gen_sexmale * dpenguin$sexmale
+
+#Probability of chinstrap and gentoo.
+dpenguin$exp_chin <- exp(dpenguin$log_chin)
+dpenguin$exp_gen <- exp(dpenguin$log_gen)
+dpenguin$exp_adelie <- 1 #as exp(0) = 1
+
+#Obtaining a normalisation number so that probabilities ar within range 0 to 1.
+dpenguin$norm <- 1 + dpenguin$exp_chin + dpenguin$exp_gen
+
+#Calculating the class probablities.
+dpenguin$p_adelie <- dpenguin$exp_adelie / dpenguin$norm
+dpenguin$p_chin <- dpenguin$exp_chin / dpenguin$norm
+dpenguin$p_gen <- dpenguin$exp_gen / dpenguin$norm
+
+#Calculating the predicted classes.
+dpenguin$.pred <- apply(dpenguin[, c("p_adelie", "p_chin", "p_gen")], 1, function(row) c("Adelie", "Chinstrap", "Gentoo")[which.max(row)])
+
+#Create the confusion matrix.
+conf_mat <- table(Predicted = dpenguin$.pred, Actual = dpenguin$species)
+print(conf_mat)
+```
+
+## Question 2
+
+```{r, warning=FALSE,  message=FALSE}
+library(tidymodels)
+library(brulee)
+library(torch)
+library(dials)
+library(yardstick)
+
+#Load dataset
+fox <- readr::read_csv("cwk2_q2_train_data.csv")
+
+#Specifying the training and testing split.
+set.seed(33185107)
+fox_full <- fox |>
+  drop_na()
+fox_split <- fox_full |>
+  initial_split(prop = 0.8, strata = target)
+fox_train <- training(fox_split)
+fox_test <- testing(fox_split)
+
+#Defining the v=5, repeats=3 cross validation partition.
+fox_folds <- vfold_cv(fox_train, v = 5, repeats = 3, strata = target)
+
+#Specifying the recipe
+fox_recipe <- recipe(target ~ ., data = fox_train) |>
+  step_normalize(all_numeric_predictors())
+
+#Specifying the engine to be used
+nn_spec <- mlp(hidden_units = tune(), penalty = tune(), epochs = 300) |>
+  set_mode("regression") |>
+  set_engine("brulee")
+
+#Setting up the neural network workflow
+fox_workflow <- workflow() |>
+  add_recipe(fox_recipe) |>
+  add_model(nn_spec)
+
+#Specifying tuning grid for hyperparameters (previously did regular with level = 3, now doing latin hypercube for finer search)
+fox_grid <- grid_latin_hypercube(
+  penalty(range = c(-4, -2), trans = log10_trans()),
+  hidden_units(range = c(80, 160)),
+  size = 10)
+
+#First tuning grid -- broad search
+# fox_grid <- grid_regular(
+#   penalty(range = c(-4, -2), trans = log10_trans()),
+#   hidden_units(range = c(32, 160)),
+#   level = 3)
+
+fox_tune <- fox_workflow |>
+  tune_grid(
+    resamples = fox_folds,
+    grid = fox_grid,
+    metrics = metric_set(rmse, rsq),
+    control = control_grid(save_pred = TRUE, verbose = TRUE))
+
+#Plot the tuning results and show the best 10 models
+autoplot(fox_tune) +
+  ggtitle("Neural Network Model Performance")
+
+show_best(fox_tune, metric = "rmse", n = 10)
+best_params <- select_best(fox_tune, metric = "rmse")
+
+#Finalising the workflow
+final_fox_wflow <- fox_workflow |>
+  finalize_workflow(best_params)
+
+#Fitting the final model
+fox_fit <- final_fox_wflow |>
+  fit(fox_train)
+
+#Testing predictions
+fox_test_pred <- fox_fit |>
+  augment(fox_test)
+
+fox_test_pred |>
+  metrics(truth = target, estimate = .pred)
+
+#Model diagnostic plots
+#Model fit
+fox_test_pred |>
+  ggplot(aes(x = .pred, y = target)) +
+  geom_point(alpha = 0.3) +
+  geom_abline(color = "red") +
+  labs(title = "Predicted vs. Actual", x = "Predicted", y = "Actual")
+
+#Residual vs fitted plot
+fox_test_pred |>
+  mutate(resid = target - .pred) |>
+  ggplot(aes(x = .pred, y = resid)) +
+  geom_point(alpha = 0.3) +
+  geom_hline(yintercept = 0) +
+  labs(title = "Residuals vs. Fitted", x = "Fitted values", y = "Residuals")
+ 
+#Histogram
+fox_test_pred |>
+  mutate(resid = target - .pred) |>
+  ggplot(aes(x = resid)) +
+  geom_histogram(bins = 30, fill = "grey", color = "black") +
+  labs(title = "Histogram of Residuals", x = "Residual", y = "Count")
+
+#QQ plot
+resids<- fox_test_pred$target - fox_test_pred$.pred
+qqnorm(resids) 
+qqline(resids, col = "red", lwd = 2)
+
+#Load test set for submission
+fox_submission_test <- readr::read_csv("cwk2_q2_test_data.csv")
+
+#Generate predictions
+fox_submission_pred <- predict(fox_fit, new_data = fox_submission_test)
+
+#Format and write to CSV
+submission <- tibble(target = fox_submission_pred$.pred)
+readr::write_csv(submission, "cwk2_q2_test_33185107.csv")
+
+#NOTE: Best model has 150 hidden units and a penalty of 0.00710.
+
+```
+
+
+
+
+
